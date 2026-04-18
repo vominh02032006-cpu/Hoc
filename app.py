@@ -13,6 +13,10 @@ app.secret_key = os.environ.get("SECRET_KEY", "edusmart-secret-2024")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
 
+# Khởi tạo DB ngay khi app load (cần cho gunicorn/Render)
+init_db()
+seed_questions()
+
 # ─── Auth ────────────────────────────────────────────────────────────────────
 
 @app.route("/")
