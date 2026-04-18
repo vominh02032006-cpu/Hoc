@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Trang học sinh - EduSmart{% endblock %}
+{% block content %}
+<div class="container">
+<div class="dashboard">
+  <h1>Xin chào, {{ session.full_name }} 👋</h1>
+  <p class="subtitle">Hãy chọn môn học để bắt đầu luyện tập hôm nay!</p>
+
+  <div class="subject-cards">
+    <a href="{{ url_for('quiz', subject='math') }}" class="subject-card math">
+      <div class="subject-icon">📐</div>
+      <h3>Toán học</h3>
+      <p>Phương trình, phân số và nhiều hơn nữa</p>
+      <span class="btn btn-primary">Làm bài ngay</span>
+    </a>
+    <a href="{{ url_for('quiz', subject='english') }}" class="subject-card english">
+      <div class="subject-icon">📖</div>
+      <h3>Tiếng Anh</h3>
+      <p>Ngữ pháp, từ vựng và cấu trúc câu</p>
+      <span class="btn btn-success">Làm bài ngay</span>
+    </a>
+  </div>
+
+  {% if progress %}
+  <div class="section">
+    <h2>📊 Tiến độ học tập của bạn</h2>
+    <div class="progress-grid">
+      {% for p in progress %}
+      <div class="progress-card {% if p.wrong_count > p.correct_count %}weak{% else %}good{% endif %}">
+        <div class="progress-header">
+          <span class="subject-badge {{ p.subject }}">{{ 'Toán' if p.subject == 'math' else 'Tiếng Anh' }}</span>
+          <span class="level-badge">Cấp {{ p.level }}</span>
+        </div>
+        <h4>{{ p.topic }}</h4>
+        <div class="stats">
+          <span class="correct">✅ {{ p.correct_count }} đúng</span>
+          <span class="wrong">❌ {{ p.wrong_count }} sai</span>
+        </div>
+        {% set total = p.correct_count + p.wrong_count %}
+        {% if total > 0 %}
+        <div class="progress-bar">
+          <div class="progress-fill" style="width: {{ (p.correct_count / total * 100)|int }}%"></div>
+        </div>
+        <small>{{ (p.correct_count / total * 100)|int }}% chính xác</small>
+        {% if p.wrong_count / total > 0.6 %}
+          <div class="alert-weak">⚠️ Cần ôn lại chủ đề này!</div>
+        {% endif %}
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if recent %}
+  <div class="section">
+    <h2>🕐 Lịch sử làm bài gần đây</h2>
+    <table class="table">
+      <thead>
+        <tr><th>Câu hỏi</th><th>Môn</th><th>Chủ đề</th><th>Kết quả</th></tr>
+      </thead>
+      <tbody>
+        {% for r in recent %}
+        <tr>
+          <td>{{ r.question_text[:60] }}{% if r.question_text|length > 60 %}...{% endif %}</td>
+          <td>{{ 'Toán' if r.subject == 'math' else 'Tiếng Anh' }}</td>
+          <td>{{ r.topic }}</td>
+          <td>{% if r.is_correct %}<span class="badge-correct">✅ Đúng</span>{% else %}<span class="badge-wrong">❌ Sai</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+</div>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Trang giáo viên - EduSmart{% endblock %}
+{% block content %}
+<div class="container">
+<div class="dashboard">
+  <h1>Bảng điều khiển giáo viên 👩‍🏫</h1>
+  <p class="subtitle">Theo dõi tiến độ học tập của từng học sinh</p>
+
+  <div class="teacher-actions">
+    <a href="{{ url_for('add_question') }}" class="btn btn-primary">➕ Thêm câu hỏi mới</a>
+  </div>
+
+  {% if student_data %}
+  <div class="section">
+    <h2>👥 Danh sách học sinh</h2>
+    {% for item in student_data %}
+    <div class="student-card">
+      <div class="student-header">
+        <div class="student-avatar">{{ item.student.full_name[0] }}</div>
+        <div>
+          <h3>{{ item.student.full_name }}</h3>
+          <span class="username">@{{ item.student.username }}</span>
+        </div>
+      </div>
+      {% if item.progress %}
+      <div class="progress-grid small">
+        {% for p in item.progress %}
+        <div class="progress-card {% if p.wrong_count > p.correct_count %}weak{% else %}good{% endif %}">
+          <span class="subject-badge {{ p.subject }}">{{ 'Toán' if p.subject == 'math' else 'Tiếng Anh' }}</span>
+          <strong>{{ p.topic }}</strong>
+          {% set total = p.correct_count + p.wrong_count %}
+          {% if total > 0 %}
+          <div class="stats">
+            <span class="correct">✅ {{ p.correct_count }}</span>
+            <span class="wrong">❌ {{ p.wrong_count }}</span>
+            <span>{{ (p.correct_count / total * 100)|int }}%</span>
+          </div>
+          {% if p.wrong_count / total > 0.6 %}
+            <div class="alert-weak">⚠️ Yếu chủ đề này</div>
+          {% endif %}
+          {% else %}
+          <small>Chưa làm bài</small>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="no-data">Học sinh chưa làm bài nào.</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <p>Chưa có học sinh nào đăng ký.</p>
+  </div>
+  {% endif %}
+</div>
+</div>
+{% endblock %}

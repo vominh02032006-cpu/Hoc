@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Đăng nhập - EduSmart{% endblock %}
+{% block content %}
+<div class="auth-wrapper">
+  <div class="auth-box">
+    <div class="auth-logo">🎓</div>
+    <h2>EduSmart</h2>
+    <p class="auth-sub">Học thông minh · Tiến bộ mỗi ngày</p>
+    {% if error %}<div class="alert alert-error">⚠️ {{ error }}</div>{% endif %}
+    <form method="POST">
+      <div class="form-group">
+        <label>Tên đăng nhập</label>
+        <input type="text" name="username" required placeholder="Nhập tên đăng nhập" autofocus>
+      </div>
+      <div class="form-group">
+        <label>Mật khẩu</label>
+        <input type="password" name="password" required placeholder="Nhập mật khẩu">
+      </div>
+      <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:.5rem">Đăng nhập</button>
+    </form>
+    <p class="auth-link">Chưa có tài khoản? <a href="{{ url_for('register') }}">Đăng ký ngay</a></p>
+    <div class="demo-accounts">
+      <p>🔑 Tài khoản demo</p>
+      <code>student1 / student123</code> &nbsp;·&nbsp; <code>teacher1 / teacher123</code>
+    </div>
+  </div>
+</div>
+{% endblock %}

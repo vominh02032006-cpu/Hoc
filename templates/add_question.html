@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Thêm câu hỏi - EduSmart{% endblock %}
+{% block content %}
+<div class="container">
+<div class="form-container">
+  <h1>➕ Thêm câu hỏi mới</h1>
+  {% if msg %}<div class="alert alert-success">{{ msg }}</div>{% endif %}
+  <form method="POST">
+    <div class="form-row">
+      <div class="form-group">
+        <label>Môn học</label>
+        <select name="subject" required>
+          <option value="math">Toán</option>
+          <option value="english">Tiếng Anh</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Chủ đề</label>
+        <input type="text" name="topic" required placeholder="VD: Phương trình bậc 1">
+      </div>
+      <div class="form-group">
+        <label>Cấp độ (1-3)</label>
+        <select name="level">
+          <option value="1">1 - Cơ bản</option>
+          <option value="2">2 - Trung bình</option>
+          <option value="3">3 - Nâng cao</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Nội dung câu hỏi</label>
+      <textarea name="question_text" required rows="3" placeholder="Nhập câu hỏi..."></textarea>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Đáp án A</label>
+        <input type="text" name="option_a" required>
+      </div>
+      <div class="form-group">
+        <label>Đáp án B</label>
+        <input type="text" name="option_b" required>
+      </div>
+      <div class="form-group">
+        <label>Đáp án C</label>
+        <input type="text" name="option_c" required>
+      </div>
+      <div class="form-group">
+        <label>Đáp án D</label>
+        <input type="text" name="option_d" required>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Đáp án đúng</label>
+      <select name="correct_answer" required>
+        <option value="A">A</option>
+        <option value="B">B</option>
+        <option value="C">C</option>
+        <option value="D">D</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Giải thích (tùy chọn)</label>
+      <textarea name="explanation" rows="2" placeholder="Giải thích tại sao đáp án đúng..."></textarea>
+    </div>
+    <button type="submit" class="btn btn-primary">Thêm câu hỏi</button>
+    <a href="{{ url_for('teacher_dashboard') }}" class="btn btn-secondary">Quay lại</a>
+  </form>
+</div>
+</div>
+{% endblock %}

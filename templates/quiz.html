@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Làm bài - EduSmart{% endblock %}
+{% block content %}
+<div class="container">
+<div class="quiz-container">
+  <div class="quiz-header">
+    <h1>{{ '📐 Toán học' if subject == 'math' else '📖 Tiếng Anh' }}</h1>
+    <p>Trả lời {{ questions|length }} câu hỏi dưới đây</p>
+  </div>
+
+  <form method="POST" action="{{ url_for('submit_quiz') }}" id="quizForm">
+    {% for q in questions %}
+    <div class="question-card" id="q{{ loop.index }}">
+      <div class="question-number">Câu {{ loop.index }}/{{ questions|length }}</div>
+      <div class="question-topic">
+        <span class="subject-badge {{ subject }}">{{ 'Toán' if subject == 'math' else 'Tiếng Anh' }}</span>
+        <span class="topic-tag">{{ q.topic }}</span>
+      </div>
+      <p class="question-text">{{ q.question_text }}</p>
+      <input type="hidden" name="question_id" value="{{ q.id }}">
+      <div class="options">
+        {% for opt, label in [('option_a','A'), ('option_b','B'), ('option_c','C'), ('option_d','D')] %}
+        <label class="option-label">
+          <input type="radio" name="answer_{{ q.id }}" value="{{ label }}" required>
+          <span class="option-key">{{ label }}</span>
+          <span class="option-text">{{ q[opt] }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+
+    <div class="quiz-footer">
+      <button type="submit" class="btn btn-primary btn-lg">📝 Nộp bài</button>
+    </div>
+  </form>
+</div>
+</div>
+{% endblock %}
