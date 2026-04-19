@@ -21,6 +21,7 @@
           <h3>{{ item.student.full_name }}</h3>
           <span class="username">@{{ item.student.username }}</span>
         </div>
+        <a href="{{ url_for('student_detail', student_id=item.student.id) }}" class="btn btn-secondary" style="margin-left:auto;font-size:.82rem;padding:.4rem .9rem">📋 Xem chi tiết</a>
       </div>
       {% if item.progress %}
       <div class="progress-grid small">

@@ -105,9 +105,32 @@ def teacher_dashboard():
     for s in students:
         prog = db.execute(
             "SELECT * FROM progress WHERE student_id=?", (s["id"],)).fetchall()
-        student_data.append({"student": s, "progress": prog})
+        # Thống kê nhanh
+        total_correct = sum(p["correct_count"] for p in prog)
+        total_wrong = sum(p["wrong_count"] for p in prog)
+        student_data.append({"student": s, "progress": prog,
+                              "total_correct": total_correct, "total_wrong": total_wrong})
     db.close()
     return render_template("teacher_dashboard.html", student_data=student_data)
+
+@app.route("/teacher/student/<int:student_id>")
+def student_detail(student_id):
+    if "user_id" not in session or session["role"] != "teacher":
+        return redirect(url_for("login"))
+    db = get_db()
+    student = db.execute("SELECT * FROM users WHERE id=?", (student_id,)).fetchone()
+    if not student:
+        return redirect(url_for("teacher_dashboard"))
+    progress = db.execute(
+        "SELECT * FROM progress WHERE student_id=? ORDER BY subject, topic", (student_id,)).fetchall()
+    results = db.execute("""
+        SELECT r.*, q.question_text, q.subject, q.topic, q.correct_answer,
+               q.option_a, q.option_b, q.option_c, q.option_d, q.explanation
+        FROM results r JOIN questions q ON r.question_id = q.id
+        WHERE r.student_id=? ORDER BY r.created_at DESC
+    """, (student_id,)).fetchall()
+    db.close()
+    return render_template("student_detail.html", student=student, progress=progress, results=results)
 
 # ─── Quiz ────────────────────────────────────────────────────────────────────
 
@@ -160,6 +183,8 @@ def submit_quiz():
     correct_count = 0
 
     question_ids = data.getlist("question_id")
+    recommendations = []  # Gợi ý học tập từ thuật toán
+
     for qid in question_ids:
         answer = data.get(f"answer_{qid}", "")
         q = db.execute("SELECT * FROM questions WHERE id=?", (qid,)).fetchone()
@@ -181,7 +206,7 @@ def submit_quiz():
         db.execute("""INSERT INTO results (student_id, question_id, student_answer, is_correct)
                       VALUES (?,?,?,?)""", (session["user_id"], qid, answer, is_correct))
 
-        # Cập nhật progress
+        # Cập nhật progress + thuật toán phân tích
         existing = db.execute(
             "SELECT * FROM progress WHERE student_id=? AND subject=? AND topic=?",
             (session["user_id"], q["subject"], q["topic"])).fetchone()
@@ -191,10 +216,28 @@ def submit_quiz():
             total = new_correct + new_wrong
             wrong_rate = new_wrong / total if total > 0 else 0
             new_level = existing["level"]
+            old_level = existing["level"]
+
             if wrong_rate > 0.6:
                 new_level = max(1, existing["level"] - 1)
+                recommendations.append({
+                    "topic": q["topic"],
+                    "subject": q["subject"],
+                    "type": "weak",
+                    "msg": f"Bạn sai hơn 60% chủ đề '{q['topic']}' — hệ thống sẽ ưu tiên ôn lại phần cơ bản.",
+                    "level_change": f"Cấp độ: {old_level} → {new_level}" if new_level != old_level else None
+                })
             elif new_correct / total > 0.8:
                 new_level = min(3, existing["level"] + 1)
+                if new_level != old_level:
+                    recommendations.append({
+                        "topic": q["topic"],
+                        "subject": q["subject"],
+                        "type": "levelup",
+                        "msg": f"Xuất sắc! Bạn đã thành thạo '{q['topic']}' — nâng lên cấp độ cao hơn.",
+                        "level_change": f"Cấp độ: {old_level} → {new_level}"
+                    })
+
             db.execute("""UPDATE progress SET correct_count=?, wrong_count=?, level=?, updated_at=CURRENT_TIMESTAMP
                           WHERE student_id=? AND subject=? AND topic=?""",
                        (new_correct, new_wrong, new_level,
@@ -204,11 +247,21 @@ def submit_quiz():
                           VALUES (?,?,?,?,?,1)""",
                        (session["user_id"], q["subject"], q["topic"], is_correct, 1 - is_correct))
 
+    # Loại bỏ gợi ý trùng chủ đề
+    seen = set()
+    unique_recs = []
+    for r in recommendations:
+        key = (r["topic"], r["type"])
+        if key not in seen:
+            seen.add(key)
+            unique_recs.append(r)
+
     db.commit()
     db.close()
     total = len(question_ids)
     session["last_errors"] = errors
     session["last_score"] = {"correct": correct_count, "total": total}
+    session["last_recommendations"] = unique_recs
     return redirect(url_for("result"))
 
 @app.route("/result")
@@ -217,7 +270,8 @@ def result():
         return redirect(url_for("login"))
     errors = session.get("last_errors", [])
     score = session.get("last_score", {"correct": 0, "total": 0})
-    return render_template("result.html", errors=errors, score=score)
+    recommendations = session.get("last_recommendations", [])
+    return render_template("result.html", errors=errors, score=score, recommendations=recommendations)
 
 # ─── GPT API ─────────────────────────────────────────────────────────────────
 

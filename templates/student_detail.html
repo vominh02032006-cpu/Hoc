@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Chi tiết - {{ student.full_name }}{% endblock %}
+{% block content %}
+<div class="container">
+<div class="dashboard">
+  <div style="display:flex;align-items:center;gap:1rem;margin-bottom:2rem">
+    <a href="{{ url_for('teacher_dashboard') }}" class="btn btn-secondary">← Quay lại</a>
+    <div>
+      <h1>{{ student.full_name }}</h1>
+      <p class="subtitle" style="margin:0">@{{ student.username }}</p>
+    </div>
+  </div>
+
+  {% if progress %}
+  <div class="section">
+    <h2>📊 Tiến độ theo chủ đề</h2>
+    <div class="progress-grid">
+      {% for p in progress %}
+      <div class="progress-card {% if p.wrong_count > p.correct_count %}weak{% else %}good{% endif %}">
+        <div class="progress-header">
+          <span class="subject-badge {{ p.subject }}">{{ 'Toán' if p.subject == 'math' else 'Tiếng Anh' }}</span>
+          <span class="level-badge">Cấp {{ p.level }}</span>
+        </div>
+        <h4>{{ p.topic }}</h4>
+        <div class="stats">
+          <span class="correct">✅ {{ p.correct_count }}</span>
+          <span class="wrong">❌ {{ p.wrong_count }}</span>
+        </div>
+        {% set total = p.correct_count + p.wrong_count %}
+        {% if total > 0 %}
+        <div class="progress-bar">
+          <div class="progress-fill" style="width:{{ (p.correct_count/total*100)|int }}%"></div>
+        </div>
+        <small>{{ (p.correct_count/total*100)|int }}% chính xác</small>
+        {% if p.wrong_count/total > 0.6 %}
+          <div class="alert-weak">⚠️ Yếu chủ đề này</div>
+        {% endif %}
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if results %}
+  <div class="section">
+    <h2>📝 Lịch sử làm bài ({{ results|length }} câu)</h2>
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Câu hỏi</th>
+          <th>Môn</th>
+          <th>Chủ đề</th>
+          <th>Học sinh chọn</th>
+          <th>Đáp án đúng</th>
+          <th>Kết quả</th>
+          <th>Thời gian</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in results %}
+        <tr>
+          <td style="max-width:260px">{{ r.question_text[:70] }}{% if r.question_text|length > 70 %}...{% endif %}</td>
+          <td><span class="subject-badge {{ r.subject }}">{{ 'Toán' if r.subject == 'math' else 'Tiếng Anh' }}</span></td>
+          <td><span class="topic-tag">{{ r.topic }}</span></td>
+          <td><strong>{{ r.student_answer or '—' }}</strong></td>
+          <td><strong>{{ r.correct_answer }}</strong></td>
+          <td>
+            {% if r.is_correct %}
+              <span class="badge-correct">✅ Đúng</span>
+            {% else %}
+              <span class="badge-wrong">❌ Sai</span>
+            {% endif %}
+          </td>
+          <td style="font-size:.78rem;color:var(--muted)">{{ r.created_at[:16] if r.created_at else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">Học sinh chưa làm bài nào.</div>
+  {% endif %}
+</div>
+</div>
+{% endblock %}

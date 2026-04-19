@@ -18,6 +18,24 @@
     {% endif %}
   </div>
 
+  {% if recommendations %}
+  <div class="section">
+    <h2>🤖 Phân tích AI — Gợi ý học tập</h2>
+    {% for r in recommendations %}
+    <div class="recommendation-card {{ r.type }}">
+      <div class="rec-header">
+        <span class="subject-badge {{ r.subject }}">{{ 'Toán' if r.subject == 'math' else 'Tiếng Anh' }}</span>
+        <span class="topic-tag">{{ r.topic }}</span>
+        {% if r.type == 'weak' %}<span class="rec-badge weak">⚠️ Cần ôn lại</span>
+        {% else %}<span class="rec-badge levelup">🎯 Nâng cấp</span>{% endif %}
+      </div>
+      <p class="rec-msg">{{ r.msg }}</p>
+      {% if r.level_change %}<p class="rec-level">📈 {{ r.level_change }}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   {% if errors %}
   <div class="section">
     <h2>❌ Các câu sai cần ôn lại</h2>
