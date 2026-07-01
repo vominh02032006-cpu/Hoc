@@ -253,11 +253,16 @@ def seed_questions():
          option_a, option_b, option_c, option_d, correct_answer, explanation)
         VALUES (?,?,?,?,?,?,?,?,?,?)""", questions)
 
-    ig = "ON CONFLICT DO NOTHING" if USE_PG else "OR IGNORE"
-    db.execute(f"INSERT {ig} INTO users (username,password,role,full_name) VALUES (?,?,?,?)",
-               ("teacher1", "teacher123", "teacher", "Giáo viên Nguyễn Văn A"))
-    db.execute(f"INSERT {ig} INTO users (username,password,role,full_name) VALUES (?,?,?,?)",
-               ("student1", "student123", "student", "Học sinh Trần Thị B"))
+    if USE_PG:
+        db.execute("INSERT INTO users (username,password,role,full_name) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+                   ("teacher1", "teacher123", "teacher", "Giáo viên Nguyễn Văn A"))
+        db.execute("INSERT INTO users (username,password,role,full_name) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+                   ("student1", "student123", "student", "Học sinh Trần Thị B"))
+    else:
+        db.execute("INSERT OR IGNORE INTO users (username,password,role,full_name) VALUES (?,?,?,?)",
+                   ("teacher1", "teacher123", "teacher", "Giáo viên Nguyễn Văn A"))
+        db.execute("INSERT OR IGNORE INTO users (username,password,role,full_name) VALUES (?,?,?,?)",
+                   ("student1", "student123", "student", "Học sinh Trần Thị B"))
 
     db.commit()
     db.close()
