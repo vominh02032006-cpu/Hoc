@@ -2,69 +2,191 @@
 {% block title %}Thêm câu hỏi - EduSmart{% endblock %}
 {% block content %}
 <div class="container">
-<div class="form-container">
-  <h1>➕ Thêm câu hỏi mới</h1>
-  {% if msg %}<div class="alert alert-success">{{ msg }}</div>{% endif %}
-  <form method="POST">
-    <div class="form-row">
-      <div class="form-group">
-        <label>Môn học</label>
-        <select name="subject" required>
-          <option value="math">Toán</option>
-          <option value="english">Tiếng Anh</option>
-        </select>
+
+  <!-- ── Import file ────────────────────────────────────────────────── -->
+  <div class="form-container" style="margin-bottom:2rem">
+    <div class="import-header">
+      <div>
+        <h2 style="font-size:1.2rem;margin-bottom:.3rem">📂 Import từ file</h2>
+        <p style="color:var(--muted);font-size:.88rem">Upload file Excel (.xlsx) hoặc CSV chứa nhiều câu hỏi cùng lúc</p>
       </div>
-      <div class="form-group">
-        <label>Chủ đề</label>
-        <input type="text" name="topic" required placeholder="VD: Phương trình bậc 1">
-      </div>
-      <div class="form-group">
-        <label>Cấp độ (1-3)</label>
-        <select name="level">
-          <option value="1">1 - Cơ bản</option>
-          <option value="2">2 - Trung bình</option>
-          <option value="3">3 - Nâng cao</option>
-        </select>
-      </div>
+      <a href="{{ url_for('download_template') }}" class="btn btn-secondary btn-sm">
+        ⬇️ Tải file mẫu (.xlsx)
+      </a>
     </div>
-    <div class="form-group">
-      <label>Nội dung câu hỏi</label>
-      <textarea name="question_text" required rows="3" placeholder="Nhập câu hỏi..."></textarea>
+
+    {% if import_error %}
+    <div class="alert alert-error" style="margin-top:1rem">⚠️ {{ import_error }}</div>
+    {% endif %}
+
+    {% if skip_reasons %}
+    <div class="alert alert-error" style="margin-top:1rem;display:block">
+      <strong>⚠️ Một số dòng bị bỏ qua:</strong>
+      <ul style="margin-top:.5rem;padding-left:1.2rem">
+        {% for r in skip_reasons %}<li>{{ r }}</li>{% endfor %}
+      </ul>
     </div>
-    <div class="form-row">
-      <div class="form-group">
-        <label>Đáp án A</label>
-        <input type="text" name="option_a" required>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('import_questions') }}"
+          enctype="multipart/form-data" style="margin-top:1.2rem">
+      <div class="upload-zone" id="uploadZone">
+        <div class="upload-icon">📄</div>
+        <p class="upload-text">Kéo thả file vào đây hoặc <label for="importFile" class="upload-browse">chọn file</label></p>
+        <p class="upload-hint">.xlsx hoặc .csv · Tối đa 5MB</p>
+        <input type="file" id="importFile" name="import_file"
+               accept=".xlsx,.xls,.csv" style="display:none"
+               onchange="showFileName(this)">
+        <div class="upload-filename" id="uploadFilename" style="display:none"></div>
       </div>
-      <div class="form-group">
-        <label>Đáp án B</label>
-        <input type="text" name="option_b" required>
+      <div style="margin-top:1rem;display:flex;gap:.8rem;align-items:center">
+        <button type="submit" class="btn btn-primary" id="importBtn" disabled>
+          📤 Import câu hỏi
+        </button>
+        <span style="font-size:.82rem;color:var(--muted)">
+          Cột bắt buộc: <code>subject</code>, <code>topic</code>, <code>question_text</code>,
+          <code>A</code>, <code>B</code>, <code>C</code>, <code>D</code>, <code>correct_answer</code>
+        </span>
       </div>
-      <div class="form-group">
-        <label>Đáp án C</label>
-        <input type="text" name="option_c" required>
+    </form>
+
+    <!-- Hướng dẫn cột -->
+    <details style="margin-top:1.2rem">
+      <summary style="cursor:pointer;font-size:.85rem;font-weight:600;color:var(--primary)">
+        📋 Xem hướng dẫn cột file
+      </summary>
+      <div class="col-guide">
+        <table class="table" style="margin-top:.8rem;font-size:.82rem">
+          <thead>
+            <tr><th>Cột</th><th>Giá trị hợp lệ</th><th>Bắt buộc</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>subject</code></td><td>math · english</td><td>✅</td></tr>
+            <tr><td><code>topic</code></td><td>Tên chủ đề tự do</td><td>✅</td></tr>
+            <tr><td><code>level</code></td><td>1 · 2 · 3</td><td>❌ (mặc định 1)</td></tr>
+            <tr><td><code>question_text</code></td><td>Nội dung câu hỏi</td><td>✅</td></tr>
+            <tr><td><code>A</code> · <code>B</code> · <code>C</code> · <code>D</code></td><td>Nội dung 4 đáp án</td><td>✅</td></tr>
+            <tr><td><code>correct_answer</code></td><td>A · B · C · D</td><td>✅</td></tr>
+            <tr><td><code>explanation</code></td><td>Giải thích đáp án</td><td>❌</td></tr>
+          </tbody>
+        </table>
       </div>
-      <div class="form-group">
-        <label>Đáp án D</label>
-        <input type="text" name="option_d" required>
+    </details>
+  </div>
+
+  <!-- ── Thêm 1 câu hỏi ─────────────────────────────────────────────── -->
+  <div class="form-container">
+    <h1>➕ Thêm câu hỏi mới</h1>
+    <p style="color:var(--muted);margin-bottom:1.8rem;font-size:.9rem">
+      Thêm từng câu hỏi thủ công vào ngân hàng đề.
+    </p>
+
+    {% if msg %}
+    <div class="alert alert-success">{{ msg }}</div>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('add_question') }}">
+      <div class="form-row">
+        <div class="form-group">
+          <label>Môn học</label>
+          <select name="subject" required>
+            <option value="math">📐 Toán</option>
+            <option value="english">📖 Tiếng Anh</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Chủ đề</label>
+          <input type="text" name="topic" required placeholder="VD: Phương trình bậc 1">
+        </div>
+        <div class="form-group">
+          <label>Cấp độ</label>
+          <select name="level">
+            <option value="1">1 — Cơ bản</option>
+            <option value="2">2 — Trung bình</option>
+            <option value="3">3 — Nâng cao</option>
+          </select>
+        </div>
       </div>
-    </div>
-    <div class="form-group">
-      <label>Đáp án đúng</label>
-      <select name="correct_answer" required>
-        <option value="A">A</option>
-        <option value="B">B</option>
-        <option value="C">C</option>
-        <option value="D">D</option>
-      </select>
-    </div>
-    <div class="form-group">
-      <label>Giải thích (tùy chọn)</label>
-      <textarea name="explanation" rows="2" placeholder="Giải thích tại sao đáp án đúng..."></textarea>
-    </div>
-    <button type="submit" class="btn btn-primary">Thêm câu hỏi</button>
-    <a href="{{ url_for('teacher_dashboard') }}" class="btn btn-secondary">Quay lại</a>
-  </form>
+
+      <div class="form-group">
+        <label>Nội dung câu hỏi</label>
+        <textarea name="question_text" required rows="3" placeholder="Nhập câu hỏi..."></textarea>
+      </div>
+
+      <div class="options-input-grid">
+        {% for letter in ['A','B','C','D'] %}
+        <div class="form-group">
+          <label>Đáp án {{ letter }}</label>
+          <input type="text" name="option_{{ letter|lower }}" required placeholder="Nội dung đáp án {{ letter }}">
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="form-group">
+        <label>Đáp án đúng</label>
+        <div class="correct-ans-picker">
+          {% for letter in ['A','B','C','D'] %}
+          <label class="correct-opt" id="ca-{{ letter }}">
+            <input type="radio" name="correct_answer" value="{{ letter }}" required
+                   onchange="highlightCorrect('{{ letter }}')">
+            {{ letter }}
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Giải thích <span style="font-weight:400;color:var(--muted)">(tùy chọn)</span></label>
+        <textarea name="explanation" rows="2" placeholder="Giải thích tại sao đáp án đúng..."></textarea>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">✅ Thêm câu hỏi</button>
+        <a href="{{ url_for('teacher_dashboard') }}" class="btn btn-secondary">Quay lại</a>
+      </div>
+    </form>
+  </div>
+
 </div>
-</div>
+
+<script>
+function highlightCorrect(letter) {
+  document.querySelectorAll('.correct-opt').forEach(el => el.classList.remove('active'));
+  document.getElementById('ca-' + letter).classList.add('active');
+}
+
+function showFileName(input) {
+  const zone = document.getElementById('uploadZone');
+  const nameEl = document.getElementById('uploadFilename');
+  const btn = document.getElementById('importBtn');
+  if (input.files.length > 0) {
+    const f = input.files[0];
+    const sizeMB = (f.size / 1024 / 1024).toFixed(2);
+    nameEl.textContent = '📄 ' + f.name + '  (' + sizeMB + ' MB)';
+    nameEl.style.display = 'block';
+    zone.classList.add('has-file');
+    btn.disabled = false;
+  }
+}
+
+// Drag & Drop
+const zone = document.getElementById('uploadZone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+zone.addEventListener('drop', e => {
+  e.preventDefault();
+  zone.classList.remove('drag-over');
+  const dt = e.dataTransfer;
+  const fileInput = document.getElementById('importFile');
+  fileInput.files = dt.files;
+  showFileName(fileInput);
+});
+
+// Click zone mở file picker
+zone.addEventListener('click', e => {
+  if (e.target.tagName !== 'LABEL' && e.target.tagName !== 'INPUT') {
+    document.getElementById('importFile').click();
+  }
+});
+</script>
 {% endblock %}

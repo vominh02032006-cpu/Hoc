@@ -3,30 +3,86 @@
 {% block content %}
 <div class="container">
 <div class="dashboard">
-  <h1>Xin chào, {{ session.full_name }} 👋</h1>
-  <p class="subtitle">Hãy chọn môn học để bắt đầu luyện tập hôm nay!</p>
 
+  <!-- Hero greeting -->
+  <div class="hero-greeting">
+    <div class="hero-text">
+      <h1>Xin chào, {{ session.full_name }} 👋</h1>
+      <p class="subtitle">Hãy chọn môn học để bắt đầu luyện tập hôm nay!</p>
+    </div>
+    {% if progress %}
+    {% set total_correct = progress | sum(attribute='correct_count') %}
+    {% set total_wrong   = progress | sum(attribute='wrong_count') %}
+    {% set grand_total   = total_correct + total_wrong %}
+    <div class="hero-stats">
+      <div class="hero-stat">
+        <span class="hs-num">{{ grand_total }}</span>
+        <span class="hs-label">Câu đã làm</span>
+      </div>
+      <div class="hero-stat">
+        <span class="hs-num correct">{{ total_correct }}</span>
+        <span class="hs-label">Câu đúng</span>
+      </div>
+      <div class="hero-stat">
+        <span class="hs-num wrong">{{ total_wrong }}</span>
+        <span class="hs-label">Câu sai</span>
+      </div>
+      {% if grand_total > 0 %}
+      <div class="hero-stat">
+        <span class="hs-num primary">{{ (total_correct / grand_total * 100)|int }}%</span>
+        <span class="hs-label">Độ chính xác</span>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Subject cards -->
   <div class="subject-cards">
     <a href="{{ url_for('quiz', subject='math') }}" class="subject-card math">
       <div class="subject-icon">📐</div>
       <h3>Toán học</h3>
       <p>Phương trình, phân số và nhiều hơn nữa</p>
-      <span class="btn btn-primary">Làm bài ngay</span>
+      <span class="btn btn-primary">Làm bài ngay →</span>
     </a>
     <a href="{{ url_for('quiz', subject='english') }}" class="subject-card english">
       <div class="subject-icon">📖</div>
       <h3>Tiếng Anh</h3>
       <p>Ngữ pháp, từ vựng và cấu trúc câu</p>
-      <span class="btn btn-success">Làm bài ngay</span>
+      <span class="btn btn-success">Làm bài ngay →</span>
     </a>
   </div>
 
+  <!-- Progress section -->
   {% if progress %}
   <div class="section">
     <h2>📊 Tiến độ học tập của bạn</h2>
+
+    <!-- Phân loại chủ đề -->
+    {% set weak_topics = [] %}
+    {% set good_topics = [] %}
+    {% for p in progress %}
+      {% set total = p.correct_count + p.wrong_count %}
+      {% if total > 0 and p.wrong_count / total > 0.6 %}
+        {% set _ = weak_topics.append(p) %}
+      {% else %}
+        {% set _ = good_topics.append(p) %}
+      {% endif %}
+    {% endfor %}
+
+    {% if weak_topics %}
+    <div class="alert-banner alert-banner-warning">
+      ⚠️ Bạn có <strong>{{ weak_topics|length }} chủ đề</strong> cần ôn lại gấp!
+      Hệ thống sẽ ưu tiên các chủ đề này trong bài thi tiếp theo.
+    </div>
+    {% endif %}
+
     <div class="progress-grid">
       {% for p in progress %}
-      <div class="progress-card {% if p.wrong_count > p.correct_count %}weak{% else %}good{% endif %}">
+      {% set total = p.correct_count + p.wrong_count %}
+      {% set pct = (p.correct_count / total * 100)|int if total > 0 else 0 %}
+      {% set is_weak = total > 0 and p.wrong_count / total > 0.6 %}
+      <div class="progress-card {% if is_weak %}weak{% else %}good{% endif %}">
         <div class="progress-header">
           <span class="subject-badge {{ p.subject }}">{{ 'Toán' if p.subject == 'math' else 'Tiếng Anh' }}</span>
           <span class="level-badge">Cấp {{ p.level }}</span>
@@ -36,15 +92,16 @@
           <span class="correct">✅ {{ p.correct_count }} đúng</span>
           <span class="wrong">❌ {{ p.wrong_count }} sai</span>
         </div>
-        {% set total = p.correct_count + p.wrong_count %}
         {% if total > 0 %}
         <div class="progress-bar">
-          <div class="progress-fill" style="width: {{ (p.correct_count / total * 100)|int }}%"></div>
+          <div class="progress-fill {% if is_weak %}fill-danger{% endif %}" style="width: {{ pct }}%"></div>
         </div>
-        <small>{{ (p.correct_count / total * 100)|int }}% chính xác</small>
-        {% if p.wrong_count / total > 0.6 %}
+        <small>{{ pct }}% chính xác</small>
+        {% if is_weak %}
           <div class="alert-weak">⚠️ Cần ôn lại chủ đề này!</div>
         {% endif %}
+        {% else %}
+        <small style="color:var(--muted)">Chưa có dữ liệu</small>
         {% endif %}
       </div>
       {% endfor %}
@@ -52,26 +109,41 @@
   </div>
   {% endif %}
 
+  <!-- Recent results -->
   {% if recent %}
   <div class="section">
     <h2>🕐 Lịch sử làm bài gần đây</h2>
-    <table class="table">
-      <thead>
-        <tr><th>Câu hỏi</th><th>Môn</th><th>Chủ đề</th><th>Kết quả</th></tr>
-      </thead>
-      <tbody>
-        {% for r in recent %}
-        <tr>
-          <td>{{ r.question_text[:60] }}{% if r.question_text|length > 60 %}...{% endif %}</td>
-          <td>{{ 'Toán' if r.subject == 'math' else 'Tiếng Anh' }}</td>
-          <td>{{ r.topic }}</td>
-          <td>{% if r.is_correct %}<span class="badge-correct">✅ Đúng</span>{% else %}<span class="badge-wrong">❌ Sai</span>{% endif %}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Câu hỏi</th>
+            <th>Môn</th>
+            <th>Chủ đề</th>
+            <th>Kết quả</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in recent %}
+          <tr>
+            <td>{{ r.question_text[:65] }}{% if r.question_text|length > 65 %}…{% endif %}</td>
+            <td><span class="subject-badge {{ r.subject }}">{{ 'Toán' if r.subject == 'math' else 'T.Anh' }}</span></td>
+            <td><span class="topic-tag">{{ r.topic }}</span></td>
+            <td>
+              {% if r.is_correct %}
+                <span class="badge-correct">✅ Đúng</span>
+              {% else %}
+                <span class="badge-wrong">❌ Sai</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
   {% endif %}
+
 </div>
 </div>
 {% endblock %}

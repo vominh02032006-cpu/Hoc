@@ -3,8 +3,35 @@
 {% block content %}
 <div class="container">
 <div class="dashboard">
-  <h1>Bảng điều khiển giáo viên 👩‍🏫</h1>
-  <p class="subtitle">Theo dõi tiến độ học tập của từng học sinh</p>
+
+  <div class="hero-greeting">
+    <div class="hero-text">
+      <h1>Bảng điều khiển giáo viên 👩‍🏫</h1>
+      <p class="subtitle">Theo dõi và phân tích tiến độ học tập của từng học sinh</p>
+    </div>
+    {% if student_data %}
+    <div class="hero-stats">
+      <div class="hero-stat">
+        <span class="hs-num primary">{{ student_data|length }}</span>
+        <span class="hs-label">Học sinh</span>
+      </div>
+      {% set total_correct = namespace(v=0) %}
+      {% set total_wrong   = namespace(v=0) %}
+      {% for item in student_data %}
+        {% set total_correct.v = total_correct.v + item.total_correct %}
+        {% set total_wrong.v   = total_wrong.v   + item.total_wrong %}
+      {% endfor %}
+      <div class="hero-stat">
+        <span class="hs-num correct">{{ total_correct.v }}</span>
+        <span class="hs-label">Tổng câu đúng</span>
+      </div>
+      <div class="hero-stat">
+        <span class="hs-num wrong">{{ total_wrong.v }}</span>
+        <span class="hs-label">Tổng câu sai</span>
+      </div>
+    </div>
+    {% endif %}
+  </div>
 
   <div class="teacher-actions">
     <a href="{{ url_for('add_question') }}" class="btn btn-primary">➕ Thêm câu hỏi mới</a>
@@ -12,35 +39,61 @@
 
   {% if student_data %}
   <div class="section">
-    <h2>👥 Danh sách học sinh</h2>
+    <h2>👥 Danh sách học sinh ({{ student_data|length }})</h2>
+
     {% for item in student_data %}
+    {% set grand = item.total_correct + item.total_wrong %}
+    {% set acc = (item.total_correct / grand * 100)|int if grand > 0 else 0 %}
     <div class="student-card">
       <div class="student-header">
         <div class="student-avatar">{{ item.student.full_name[0] }}</div>
-        <div>
+        <div class="student-info">
           <h3>{{ item.student.full_name }}</h3>
           <span class="username">@{{ item.student.username }}</span>
         </div>
-        <a href="{{ url_for('student_detail', student_id=item.student.id) }}" class="btn btn-secondary" style="margin-left:auto;font-size:.82rem;padding:.4rem .9rem">📋 Xem chi tiết</a>
+        <div class="student-summary">
+          {% if grand > 0 %}
+          <div class="summary-stat">
+            <span class="ss-val">{{ grand }}</span>
+            <span class="ss-label">câu đã làm</span>
+          </div>
+          <div class="summary-stat">
+            <span class="ss-val {% if acc >= 70 %}correct{% else %}wrong{% endif %}">{{ acc }}%</span>
+            <span class="ss-label">độ chính xác</span>
+          </div>
+          {% endif %}
+          <a href="{{ url_for('student_detail', student_id=item.student.id) }}"
+             class="btn btn-secondary btn-sm">📋 Xem chi tiết</a>
+        </div>
       </div>
+
+      {% if grand > 0 %}
+      <!-- Overall progress bar -->
+      <div class="progress-bar" style="margin-bottom:1rem">
+        <div class="progress-fill {% if acc < 50 %}fill-danger{% elif acc < 80 %}fill-warning{% endif %}"
+             style="width:{{ acc }}%" title="{{ acc }}% chính xác"></div>
+      </div>
+      {% endif %}
+
       {% if item.progress %}
       <div class="progress-grid small">
         {% for p in item.progress %}
-        <div class="progress-card {% if p.wrong_count > p.correct_count %}weak{% else %}good{% endif %}">
-          <span class="subject-badge {{ p.subject }}">{{ 'Toán' if p.subject == 'math' else 'Tiếng Anh' }}</span>
+        {% set total = p.correct_count + p.wrong_count %}
+        {% set is_weak = total > 0 and p.wrong_count / total > 0.6 %}
+        <div class="progress-card {% if is_weak %}weak{% else %}good{% endif %}">
+          <span class="subject-badge {{ p.subject }}">{{ 'Toán' if p.subject == 'math' else 'T.Anh' }}</span>
           <strong>{{ p.topic }}</strong>
-          {% set total = p.correct_count + p.wrong_count %}
           {% if total > 0 %}
           <div class="stats">
             <span class="correct">✅ {{ p.correct_count }}</span>
             <span class="wrong">❌ {{ p.wrong_count }}</span>
             <span>{{ (p.correct_count / total * 100)|int }}%</span>
           </div>
-          {% if p.wrong_count / total > 0.6 %}
+          {% if is_weak %}
             <div class="alert-weak">⚠️ Yếu chủ đề này</div>
           {% endif %}
           {% else %}
-          <small>Chưa làm bài</small>
+          <small class="no-data">Chưa làm bài</small>
           {% endif %}
         </div>
         {% endfor %}
@@ -51,11 +104,14 @@
     </div>
     {% endfor %}
   </div>
+
   {% else %}
   <div class="empty-state">
+    <div style="font-size:3rem;margin-bottom:1rem">👥</div>
     <p>Chưa có học sinh nào đăng ký.</p>
   </div>
   {% endif %}
+
 </div>
 </div>
 {% endblock %}

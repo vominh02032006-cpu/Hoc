@@ -3,6 +3,8 @@
 {% block content %}
 <div class="container">
 <div class="result-container">
+
+  <!-- Score card -->
   <div class="score-card">
     {% set pct = (score.correct / score.total * 100)|int if score.total > 0 else 0 %}
     <div class="score-circle {% if pct >= 80 %}great{% elif pct >= 50 %}ok{% else %}poor{% endif %}">
@@ -11,73 +13,124 @@
     </div>
     {% if pct >= 80 %}
       <h2>🎉 Xuất sắc! Bạn làm rất tốt!</h2>
+      <p class="score-sub">Tiếp tục duy trì phong độ này nhé!</p>
     {% elif pct >= 50 %}
       <h2>👍 Khá tốt! Hãy tiếp tục cố gắng!</h2>
+      <p class="score-sub">Ôn lại những câu sai rồi thử lại nhé.</p>
     {% else %}
       <h2>💪 Đừng nản! Ôn lại và thử lại nhé!</h2>
+      <p class="score-sub">Đọc phần giải thích phía dưới để hiểu rõ lỗi sai.</p>
     {% endif %}
+    <div class="score-bar-wrap">
+      <div class="score-bar-fill {% if pct >= 80 %}fill-great{% elif pct >= 50 %}fill-ok{% else %}fill-poor{% endif %}"
+           style="width:{{ pct }}%"></div>
+    </div>
   </div>
 
+  <!-- AI Recommendations -->
   {% if recommendations %}
   <div class="section">
-    <h2>🤖 Phân tích AI — Gợi ý học tập</h2>
+    <h2>🤖 Phân tích AI — Gợi ý học tập cá nhân hóa</h2>
+    <p class="section-sub">Dựa trên kết quả làm bài, hệ thống đề xuất lộ trình học phù hợp cho bạn.</p>
     {% for r in recommendations %}
     <div class="recommendation-card {{ r.type }}">
       <div class="rec-header">
         <span class="subject-badge {{ r.subject }}">{{ 'Toán' if r.subject == 'math' else 'Tiếng Anh' }}</span>
         <span class="topic-tag">{{ r.topic }}</span>
-        {% if r.type == 'weak' %}<span class="rec-badge weak">⚠️ Cần ôn lại</span>
-        {% else %}<span class="rec-badge levelup">🎯 Nâng cấp</span>{% endif %}
+        {% if r.type == 'weak' %}
+          <span class="rec-badge weak">⚠️ Cần ôn lại</span>
+        {% else %}
+          <span class="rec-badge levelup">🎯 Nâng cấp</span>
+        {% endif %}
       </div>
       <p class="rec-msg">{{ r.msg }}</p>
-      {% if r.level_change %}<p class="rec-level">📈 {{ r.level_change }}</p>{% endif %}
+      {% if r.level_change %}
+      <p class="rec-level">📈 {{ r.level_change }}</p>
+      {% endif %}
     </div>
     {% endfor %}
   </div>
   {% endif %}
 
+  <!-- Errors section -->
   {% if errors %}
   <div class="section">
-    <h2>❌ Các câu sai cần ôn lại</h2>
+    <h2>❌ Các câu sai — Phân tích chi tiết ({{ errors|length }} câu)</h2>
+    <p class="section-sub">Đọc giải thích và dùng AI để hiểu sâu hơn từng lỗi sai.</p>
+
     {% for e in errors %}
     <div class="error-card" id="error-{{ loop.index }}">
       <div class="error-header">
         <span class="subject-badge">{{ 'Toán' if e.subject == 'math' else 'Tiếng Anh' }}</span>
         <span class="topic-tag">{{ e.topic }}</span>
+        <span class="error-num">Câu sai #{{ loop.index }}</span>
       </div>
-      <p class="error-question"><strong>Câu hỏi:</strong> {{ e.question }}</p>
-      <p class="your-answer">❌ Bạn chọn: <strong>{{ e.your_answer }}</strong></p>
-      <p class="correct-answer">✅ Đáp án đúng: <strong>{{ e.correct_answer }}</strong></p>
+
+      <p class="error-question">{{ e.question }}</p>
+
+      <div class="answer-comparison">
+        <div class="ans-block ans-wrong">
+          <span class="ans-icon">❌</span>
+          <div>
+            <div class="ans-label">Bạn đã chọn</div>
+            <div class="ans-val">{{ e.your_answer if e.your_answer else '(không chọn)' }}</div>
+          </div>
+        </div>
+        <div class="ans-arrow">→</div>
+        <div class="ans-block ans-correct">
+          <span class="ans-icon">✅</span>
+          <div>
+            <div class="ans-label">Đáp án đúng</div>
+            <div class="ans-val">{{ e.correct_answer }}</div>
+          </div>
+        </div>
+      </div>
+
       {% if e.explanation %}
       <div class="system-explain">
         <strong>💡 Giải thích:</strong> {{ e.explanation }}
       </div>
       {% endif %}
 
+      <!-- GPT & Practice buttons -->
       <div class="gpt-section">
-        <button class="btn btn-gpt" onclick="askGPT({{ loop.index }}, '{{ e.question|replace("'", "\\'") }}', '{{ e.your_answer }}', '{{ e.correct_answer }}', '{{ e.topic }}')">
+        <button class="btn btn-gpt ai-explain-btn"
+          data-index="{{ loop.index }}"
+          data-question="{{ e.question | e }}"
+          data-your="{{ e.your_answer | e }}"
+          data-correct="{{ e.correct_answer | e }}"
+          data-topic="{{ e.topic | e }}">
           🤖 GPT giải thích chi tiết
         </button>
-        <button class="btn btn-practice" onclick="getPractice({{ loop.index }}, '{{ e.topic }}', '{{ e.subject }}')">
+        <button class="btn btn-practice ai-practice-btn"
+          data-index="{{ loop.index }}"
+          data-topic="{{ e.topic | e }}"
+          data-subject="{{ e.subject | e }}">
           📝 Tạo bài tập luyện thêm
         </button>
-        <div class="gpt-result" id="gpt-{{ loop.index }}" style="display:none"></div>
-        <div class="practice-result" id="practice-{{ loop.index }}" style="display:none"></div>
       </div>
+
+      <div class="gpt-result" id="gpt-{{ loop.index }}" style="display:none"></div>
+      <div class="practice-result" id="practice-{{ loop.index }}" style="display:none"></div>
     </div>
     {% endfor %}
   </div>
+
   {% else %}
   <div class="all-correct">
-    <p>🌟 Bạn trả lời đúng tất cả các câu! Tuyệt vời!</p>
+    <div style="font-size:3rem;margin-bottom:.8rem">🌟</div>
+    <h3>Bạn trả lời đúng tất cả các câu!</h3>
+    <p>Xuất sắc! Hệ thống sẽ nâng cấp độ của bạn.</p>
   </div>
   {% endif %}
 
+  <!-- Actions -->
   <div class="result-actions">
     <a href="{{ url_for('student_dashboard') }}" class="btn btn-secondary">🏠 Về trang chủ</a>
     <a href="{{ url_for('quiz', subject='math') }}" class="btn btn-primary">📐 Luyện Toán tiếp</a>
     <a href="{{ url_for('quiz', subject='english') }}" class="btn btn-success">📖 Luyện Tiếng Anh tiếp</a>
   </div>
+
 </div>
 </div>
 {% endblock %}

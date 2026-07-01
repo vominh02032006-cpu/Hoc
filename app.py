@@ -1,17 +1,63 @@
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 from database import init_db, seed_questions, get_db
 import os
+import io
+import csv
 import json
-from groq import Groq
+import requests as http_requests
 from dotenv import load_dotenv
+
+try:
+    import openpyxl
+    EXCEL_SUPPORT = True
+except ImportError:
+    EXCEL_SUPPORT = False
 
 load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "edusmart-secret-2024")
 
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
-groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
+# ── Cấu hình AI providers ────────────────────────────────────────────────────
+GROQ_API_KEY   = os.environ.get("GROQ_API_KEY", "")
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+
+GROQ_MODEL_EXPLAIN  = "llama-3.3-70b-versatile"
+GROQ_MODEL_PRACTICE = "llama-3.1-8b-instant"
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+
+
+def groq_chat(model, messages, max_tokens=500, temperature=0.7):
+    """Gọi Groq API bằng requests thuần."""
+    r = http_requests.post(
+        GROQ_URL,
+        headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+        json={"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature},
+        timeout=25
+    )
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"]["content"]
+
+
+def openai_chat(messages, max_tokens=500, temperature=0.7):
+    """Gọi OpenAI API bằng requests thuần."""
+    r = http_requests.post(
+        OPENAI_URL,
+        headers={"Authorization": f"Bearer {OPENAI_API_KEY}", "Content-Type": "application/json"},
+        json={"model": "gpt-4o-mini", "messages": messages, "max_tokens": max_tokens, "temperature": temperature},
+        timeout=25
+    )
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"]["content"]
+
+
+def get_ai_provider():
+    if OPENAI_API_KEY:
+        return "openai"
+    if GROQ_API_KEY:
+        return "groq"
+    return None
 
 # Khởi tạo DB ngay khi app load (cần cho gunicorn/Render)
 init_db()
@@ -275,39 +321,93 @@ def result():
 
 # ─── GPT API ─────────────────────────────────────────────────────────────────
 
+def call_ai_explain(prompt):
+    """Giải thích lỗi sai — ưu tiên OpenAI, fallback Groq 70B."""
+    errors = []
+    if OPENAI_API_KEY:
+        try:
+            text = openai_chat([{"role": "user", "content": prompt}], max_tokens=500)
+            return text, "OpenAI GPT-4o mini"
+        except Exception as e:
+            errors.append(f"OpenAI: {e}")
+    if GROQ_API_KEY:
+        try:
+            text = groq_chat(GROQ_MODEL_EXPLAIN, [{"role": "user", "content": prompt}], max_tokens=500)
+            return text, f"Groq {GROQ_MODEL_EXPLAIN}"
+        except Exception as e:
+            errors.append(f"Groq: {e}")
+    raise Exception("AI không phản hồi: " + " | ".join(errors))
+
+
+def call_ai_practice(prompt):
+    """Tạo bài tập — ưu tiên Groq (nhanh), fallback OpenAI."""
+    errors = []
+    if GROQ_API_KEY:
+        try:
+            return groq_chat(GROQ_MODEL_PRACTICE, [{"role": "user", "content": prompt}], max_tokens=900)
+        except Exception as e:
+            errors.append(f"Groq: {e}")
+    if OPENAI_API_KEY:
+        try:
+            return openai_chat([{"role": "user", "content": prompt}], max_tokens=900)
+        except Exception as e:
+            errors.append(f"OpenAI: {e}")
+    raise Exception("AI không phản hồi: " + " | ".join(errors))
+
+
+def clean_json_text(text):
+    """Làm sạch JSON trả về từ AI (bỏ markdown code block nếu có)."""
+    text = text.strip()
+    if text.startswith("```"):
+        parts = text.split("```")
+        # lấy phần giữa hai ```
+        text = parts[1] if len(parts) >= 2 else parts[0]
+        if text.startswith("json"):
+            text = text[4:]
+    return text.strip()
+
+
+@app.route("/api/ai_status", methods=["GET"])
+def ai_status():
+    if "user_id" not in session:
+        return jsonify({"error": "Chưa đăng nhập"}), 401
+    providers = []
+    if OPENAI_API_KEY:
+        providers.append({"name": "OpenAI GPT-4o mini", "status": "configured", "role": "explain"})
+    if GROQ_API_KEY:
+        providers.append({"name": f"Groq {GROQ_MODEL_EXPLAIN}", "status": "configured", "role": "explain (fallback)"})
+        providers.append({"name": f"Groq {GROQ_MODEL_PRACTICE}", "status": "configured", "role": "practice"})
+    return jsonify({"providers": providers, "active": len(providers) > 0})
+
+
 @app.route("/api/gpt_explain", methods=["POST"])
 def gpt_explain():
     if "user_id" not in session:
         return jsonify({"error": "Chưa đăng nhập"}), 401
-    if not groq_client:
-        return jsonify({"error": "Chưa cấu hình Groq API Key"}), 400
+    if not GROQ_API_KEY and not OPENAI_API_KEY:
+        return jsonify({"error": "Chưa cấu hình AI API Key"}), 400
 
     data = request.json
-    question = data.get("question", "")
-    your_answer = data.get("your_answer", "")
+    question     = data.get("question", "")
+    your_answer  = data.get("your_answer", "")
     correct_answer = data.get("correct_answer", "")
-    topic = data.get("topic", "")
+    topic        = data.get("topic", "")
 
-    prompt = f"""Bạn là giáo viên thân thiện. Học sinh làm sai câu hỏi sau:
+    prompt = f"""Bạn là giáo viên thân thiện, chuyên giải thích lỗi sai cho học sinh.
+
 Câu hỏi: {question}
 Đáp án học sinh chọn: {your_answer}
 Đáp án đúng: {correct_answer}
 Chủ đề: {topic}
 
-Hãy:
-1. Giải thích ngắn gọn tại sao đáp án học sinh sai
-2. Giải thích tại sao đáp án đúng là đúng
-3. Đưa ra 1 mẹo nhớ hoặc quy tắc liên quan
-
-Trả lời bằng tiếng Việt, ngắn gọn, dễ hiểu."""
+Hãy trả lời bằng tiếng Việt, rõ ràng, dễ hiểu theo 3 phần:
+1. ❌ Tại sao đáp án "{your_answer}" sai
+2. ✅ Tại sao đáp án "{correct_answer}" đúng
+3. 💡 Mẹo nhớ hoặc quy tắc quan trọng cần ghi nhớ"""
 
     try:
-        response = groq_client.chat.completions.create(
-            model="llama-3.1-8b-instant",
-            messages=[{"role": "user", "content": prompt}],
-            max_tokens=400
-        )
-        return jsonify({"explanation": response.choices[0].message.content})
+        explanation, provider = call_ai_explain(prompt)
+        return jsonify({"explanation": explanation, "provider": provider})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -316,37 +416,31 @@ Trả lời bằng tiếng Việt, ngắn gọn, dễ hiểu."""
 def gpt_practice():
     if "user_id" not in session:
         return jsonify({"error": "Chưa đăng nhập"}), 401
-    if not groq_client:
-        return jsonify({"error": "Chưa cấu hình Groq API Key"}), 400
+    if not GROQ_API_KEY and not OPENAI_API_KEY:
+        return jsonify({"error": "Chưa cấu hình AI API Key"}), 400
 
     data = request.json
-    topic = data.get("topic", "")
+    topic   = data.get("topic", "")
     subject = data.get("subject", "")
+    subject_name = "Toán" if subject == "math" else "Tiếng Anh"
 
-    prompt = f"""Tạo 3 câu hỏi trắc nghiệm (4 lựa chọn A/B/C/D) về chủ đề "{topic}" môn {subject}.
-Trả về định dạng JSON như sau (chỉ JSON thuần, không markdown, không ```):
+    prompt = f"""Tạo 3 câu hỏi trắc nghiệm (4 lựa chọn A/B/C/D) về chủ đề "{topic}" môn {subject_name}.
+Trả về JSON thuần (không markdown, không ```):
 [
   {{
     "question": "...",
     "A": "...", "B": "...", "C": "...", "D": "...",
     "answer": "A",
-    "explain": "..."
+    "explain": "Giải thích tại sao đáp án đúng..."
   }}
 ]"""
 
     try:
-        response = groq_client.chat.completions.create(
-            model="llama-3.1-8b-instant",
-            messages=[{"role": "user", "content": prompt}],
-            max_tokens=800
-        )
-        text = response.choices[0].message.content.strip()
-        if text.startswith("```"):
-            text = text.split("```")[1]
-            if text.startswith("json"):
-                text = text[4:]
-        questions = json.loads(text.strip())
+        text = call_ai_practice(prompt)
+        questions = json.loads(clean_json_text(text))
         return jsonify({"questions": questions})
+    except json.JSONDecodeError:
+        return jsonify({"error": "AI trả về định dạng không hợp lệ. Vui lòng thử lại."}), 500
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -370,6 +464,212 @@ def add_question():
         db.close()
         msg = "Đã thêm câu hỏi thành công!"
     return render_template("add_question.html", msg=msg)
+
+
+@app.route("/teacher/import_questions", methods=["POST"])
+def import_questions():
+    """Import nhiều câu hỏi từ file Excel (.xlsx) hoặc CSV."""
+    if "user_id" not in session or session["role"] != "teacher":
+        return redirect(url_for("login"))
+
+    file = request.files.get("import_file")
+    if not file or file.filename == "":
+        return render_template("add_question.html", msg=None,
+                               import_error="Vui lòng chọn file để upload.")
+
+    filename = file.filename.lower()
+    rows = []
+    error = None
+
+    try:
+        if filename.endswith(".csv"):
+            # Đọc CSV
+            content = file.read().decode("utf-8-sig")  # utf-8-sig để bỏ BOM
+            reader = csv.DictReader(io.StringIO(content))
+            rows = list(reader)
+
+        elif filename.endswith(".xlsx") or filename.endswith(".xls"):
+            if not EXCEL_SUPPORT:
+                return render_template("add_question.html", msg=None,
+                                       import_error="Cần cài openpyxl: pip install openpyxl")
+            wb = openpyxl.load_workbook(io.BytesIO(file.read()))
+            ws = wb.active
+            headers = [str(c.value).strip() if c.value else "" for c in next(ws.iter_rows(min_row=1, max_row=1))]
+            for row in ws.iter_rows(min_row=2, values_only=True):
+                rows.append(dict(zip(headers, [str(v).strip() if v is not None else "" for v in row])))
+        else:
+            return render_template("add_question.html", msg=None,
+                                   import_error="Chỉ hỗ trợ file .xlsx hoặc .csv")
+    except Exception as e:
+        return render_template("add_question.html", msg=None,
+                               import_error=f"Lỗi đọc file: {e}")
+
+    # Các tên cột hợp lệ (hỗ trợ cả tiếng Anh và tiếng Việt)
+    COL_MAP = {
+        "subject":        ["subject", "môn", "mon"],
+        "topic":          ["topic", "chủ đề", "chu de", "chude"],
+        "level":          ["level", "cấp độ", "cap do"],
+        "question_text":  ["question_text", "question", "câu hỏi", "cau hoi"],
+        "option_a":       ["option_a", "a", "đáp án a", "dap an a"],
+        "option_b":       ["option_b", "b", "đáp án b", "dap an b"],
+        "option_c":       ["option_c", "c", "đáp án c", "dap an c"],
+        "option_d":       ["option_d", "d", "đáp án d", "dap an d"],
+        "correct_answer": ["correct_answer", "correct", "đáp án đúng", "dap an dung", "answer"],
+        "explanation":    ["explanation", "giải thích", "giai thich"],
+    }
+
+    def find_col(row_keys, field):
+        row_keys_lower = [k.lower().strip() for k in row_keys]
+        for alias in COL_MAP[field]:
+            if alias in row_keys_lower:
+                idx = row_keys_lower.index(alias)
+                return list(row_keys)[idx]
+        return None
+
+    inserted = 0
+    skipped  = 0
+    skip_reasons = []
+    db = get_db()
+
+    for i, row in enumerate(rows, start=2):
+        if not any(v for v in row.values()):
+            continue  # bỏ qua dòng trống
+
+        def get(field, default=""):
+            col = find_col(row.keys(), field)
+            return str(row[col]).strip() if col and row.get(col) else default
+
+        subject  = get("subject", "math").lower()
+        topic    = get("topic")
+        level    = get("level", "1")
+        q_text   = get("question_text")
+        opt_a    = get("option_a")
+        opt_b    = get("option_b")
+        opt_c    = get("option_c")
+        opt_d    = get("option_d")
+        correct  = get("correct_answer").upper()
+        explain  = get("explanation")
+
+        # Kiểm tra bắt buộc
+        if not q_text:
+            skipped += 1
+            skip_reasons.append(f"Dòng {i}: thiếu nội dung câu hỏi")
+            continue
+        if correct not in ("A", "B", "C", "D"):
+            skipped += 1
+            skip_reasons.append(f"Dòng {i}: đáp án đúng phải là A/B/C/D (nhận được: '{correct}')")
+            continue
+
+        try:
+            level_int = int(float(level)) if level else 1
+            level_int = max(1, min(3, level_int))
+        except ValueError:
+            level_int = 1
+
+        if subject not in ("math", "english"):
+            subject = "math" if "to" in subject or "math" in subject else "english"
+
+        try:
+            db.execute("""INSERT INTO questions
+                (subject, topic, level, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation)
+                VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (subject, topic, level_int, q_text, opt_a, opt_b, opt_c, opt_d, correct, explain))
+            inserted += 1
+        except Exception as e:
+            skipped += 1
+            skip_reasons.append(f"Dòng {i}: lỗi DB — {e}")
+
+    db.commit()
+    db.close()
+
+    msg = f"✅ Đã import thành công {inserted} câu hỏi!"
+    if skipped:
+        msg += f" ({skipped} dòng bỏ qua)"
+
+    return render_template("add_question.html", msg=msg,
+                           import_error=None,
+                           skip_reasons=skip_reasons[:10])  # hiện tối đa 10 lý do
+
+@app.route("/teacher/download_template")
+def download_template():
+    """Trả về file Excel mẫu để giáo viên điền câu hỏi."""
+    if "user_id" not in session or session["role"] != "teacher":
+        return redirect(url_for("login"))
+
+    from flask import send_file
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Questions"
+
+    headers = ["subject", "topic", "level", "question_text", "A", "B", "C", "D", "correct_answer", "explanation"]
+    hdr_fill  = PatternFill("solid", fgColor="4F46E5")
+    hdr_font  = Font(bold=True, color="FFFFFF", size=11)
+    hdr_align = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    thin      = Side(style="thin")
+    border    = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    for col, h in enumerate(headers, 1):
+        cell = ws.cell(row=1, column=col, value=h)
+        cell.fill, cell.font, cell.alignment, cell.border = hdr_fill, hdr_font, hdr_align, border
+
+    samples = [
+        ("math",    "Phương trình bậc 1", 1, "Giải phương trình: 2x + 4 = 10",
+         "x = 2", "x = 3", "x = 4", "x = 7", "B", "2x = 6 → x = 3"),
+        ("english", "Verb Conjugation",   1, "She ___ to school every day.",
+         "go", "goes", "going", "gone", "B", "She (ngôi 3 số ít) → goes"),
+        ("math",    "Fractions",          2, "Tính: 1/2 + 1/3 = ?",
+         "2/5", "2/6", "5/6", "3/5", "C", "Quy đồng: 3/6 + 2/6 = 5/6"),
+        ("english", "Articles",           1, "She is ___ honest person.",
+         "a", "an", "the", "no article", "B", "'honest' phát âm bắt đầu bằng nguyên âm → an"),
+    ]
+    even_fill = PatternFill("solid", fgColor="F0F0FF")
+    for r_idx, row in enumerate(samples, 2):
+        for c_idx, val in enumerate(row, 1):
+            cell = ws.cell(row=r_idx, column=c_idx, value=val)
+            cell.border = border
+            cell.alignment = Alignment(vertical="center", wrap_text=True)
+            if r_idx % 2 == 0:
+                cell.fill = even_fill
+
+    col_widths = [12, 22, 8, 45, 18, 18, 18, 18, 15, 35]
+    for i, w in enumerate(col_widths, 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    ws.row_dimensions[1].height = 30
+
+    # Sheet hướng dẫn
+    ws2 = wb.create_sheet("Hướng dẫn")
+    guide = [
+        ("Cột", "Giá trị hợp lệ", "Bắt buộc"),
+        ("subject",        "math hoặc english",                          "✅"),
+        ("topic",          "Tên chủ đề (tự do đặt)",                    "✅"),
+        ("level",          "1 = Cơ bản / 2 = Trung bình / 3 = Nâng cao","❌ (mặc định 1)"),
+        ("question_text",  "Nội dung câu hỏi",                           "✅"),
+        ("A · B · C · D",  "Nội dung 4 đáp án",                         "✅"),
+        ("correct_answer", "A / B / C / D",                              "✅"),
+        ("explanation",    "Giải thích đáp án đúng (tùy chọn)",          "❌"),
+    ]
+    for r_idx, row in enumerate(guide, 1):
+        for c_idx, val in enumerate(row, 1):
+            cell = ws2.cell(row=r_idx, column=c_idx, value=val)
+            cell.border = border
+            cell.alignment = Alignment(vertical="center", wrap_text=True)
+            if r_idx == 1:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="4F46E5")
+    ws2.column_dimensions["A"].width = 20
+    ws2.column_dimensions["B"].width = 42
+    ws2.column_dimensions["C"].width = 18
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return send_file(buf, as_attachment=True,
+                     download_name="EduSmart_mau_cau_hoi.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
 
 if __name__ == "__main__":
     init_db()
