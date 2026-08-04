@@ -671,6 +671,12 @@ def download_template():
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
+@app.route("/ping")
+def ping():
+    """Endpoint để dịch vụ bên ngoài ping giữ server tỉnh."""
+    return "pong", 200
+
+
 if __name__ == "__main__":
     init_db()
     seed_questions()
