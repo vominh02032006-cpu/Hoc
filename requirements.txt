@@ -1,6 +1,0 @@
-flask
-gunicorn
-python-dotenv
-requests
-openpyxl
-psycopg2-binary
