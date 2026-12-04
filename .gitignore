@@ -3,6 +3,7 @@ node_modules/
 out/
 build/
 .vercel/
+.vscode/
 .env*
 !.env.example
 *.tsbuildinfo
