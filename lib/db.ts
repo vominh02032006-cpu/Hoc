@@ -92,7 +92,9 @@ async function seedIfEmpty(db: SqlClient) {
   const teacherHash = bcrypt.default.hashSync('teacher123', 10)
   const studentHash = bcrypt.default.hashSync('student123', 10)
 
-  await db`INSERT INTO users (name, email, password, role) VALUES ('Giáo viên Demo', 'teacher@edu.ai', ${teacherHash}, 'teacher')`
+  if (process.env.NODE_ENV !== 'production') {
+    await db`INSERT INTO users (name, email, password, role) VALUES ('Giáo viên Demo', 'teacher@edu.ai', ${teacherHash}, 'teacher')`
+  }
   await db`INSERT INTO users (name, email, password, role, class_name) VALUES ('Học sinh Demo', 'student@edu.ai', ${studentHash}, 'student', '10A1')`
 
   const mathQuestions = [

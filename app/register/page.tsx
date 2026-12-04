@@ -8,7 +8,7 @@ export default function RegisterPage() {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState('')
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'student', class_name: '' })
+  const [form, setForm] = useState({ name: '', email: '', password: '', class_name: '' })
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -17,7 +17,7 @@ export default function RegisterPage() {
       const res = await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) })
       const data = await res.json()
       if (!res.ok) { setError(data.error ?? 'Đăng ký thất bại.'); return }
-      router.push(data.user.role === 'teacher' ? '/teacher' : '/student')
+      router.push('/student')
     })
   }
 
@@ -62,30 +62,13 @@ export default function RegisterPage() {
                 className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm bg-white placeholder:text-gray-400" />
             </div>
 
-            {/* Role */}
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">Vai trò</label>
-              <div className="grid grid-cols-2 gap-2">
-                {[{ value: 'student', label: '👩‍🎓 Học sinh' }, { value: 'teacher', label: '👨‍🏫 Giáo viên' }].map(r => (
-                  <button type="button" key={r.value} onClick={() => setForm(f => ({ ...f, role: r.value }))}
-                    className={`py-3 rounded-xl text-sm font-semibold border-2 transition-all justify-center ${
-                      form.role === r.value ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-500 hover:border-gray-300 bg-white'
-                    }`}>
-                    {r.label}
-                  </button>
-                ))}
-              </div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Lớp học <span className="text-gray-400 font-normal">(tùy chọn)</span></label>
+              <input type="text" value={form.class_name}
+                onChange={e => setForm(f => ({ ...f, class_name: e.target.value }))}
+                placeholder="VD: 10A1"
+                className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm bg-white placeholder:text-gray-400" />
             </div>
-
-            {form.role === 'student' && (
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Lớp học <span className="text-gray-400 font-normal">(tùy chọn)</span></label>
-                <input type="text" value={form.class_name}
-                  onChange={e => setForm(f => ({ ...f, class_name: e.target.value }))}
-                  placeholder="VD: 10A1"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm bg-white placeholder:text-gray-400" />
-              </div>
-            )}
 
             {error && (
               <div className="flex items-center gap-2 bg-red-50 text-red-600 border border-red-100 rounded-xl px-4 py-3 text-sm">
