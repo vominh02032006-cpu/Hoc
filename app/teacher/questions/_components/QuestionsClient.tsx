@@ -42,6 +42,15 @@ export default function QuestionsClient({ initialQuestions }: { initialQuestions
   const [importing, setImporting] = useState(false)
   const [importResult, setImportResult] = useState<{ inserted: number; skipped: number; errors: string[] } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const [filterGrade, setFilterGrade] = useState<'all' | '10' | '12' | 'shared'>('all')
+  const [questionGrade, setQuestionGrade] = useState<10 | 12>(10)
+  const [importGrade, setImportGrade] = useState<10 | 12>(10)
+
+  function openQuestionForm(grade: 10 | 12) {
+    setForm({ ...EMPTY_FORM })
+    setQuestionGrade(grade)
+    setShowForm(true)
+  }
 
   function field(key: string) {
     return (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
@@ -90,7 +99,7 @@ export default function QuestionsClient({ initialQuestions }: { initialQuestions
       const res = await fetch('/api/teacher/questions/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ questions: rows }),
+        body: JSON.stringify({ questions: rows, grade: importGrade }),
       })
       const data = await res.json()
       setImportResult(data)
@@ -115,7 +124,7 @@ export default function QuestionsClient({ initialQuestions }: { initialQuestions
       const res = await fetch('/api/teacher/questions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, grade: questionGrade }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error ?? 'Lỗi khi thêm câu hỏi.'); return }
@@ -140,7 +149,14 @@ export default function QuestionsClient({ initialQuestions }: { initialQuestions
     setDeleting(null)
   }
 
-  const filtered = filterSubject === 'all' ? questions : questions.filter(q => q.subject === filterSubject)
+  const gradeFiltered = filterGrade === 'all'
+    ? questions
+    : filterGrade === 'shared'
+      ? questions.filter(q => q.grade === null)
+      : questions.filter(q => q.grade === Number(filterGrade))
+  const filtered = filterSubject === 'all'
+    ? gradeFiltered
+    : gradeFiltered.filter(q => q.subject === filterSubject)
 
   return (
     <div className="space-y-6">
@@ -168,6 +184,17 @@ export default function QuestionsClient({ initialQuestions }: { initialQuestions
           <p className="text-slate-500 mt-1">{questions.length} câu hỏi · Toán & Tiếng Anh</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            Khối nhập
+            <select
+              value={importGrade}
+              onChange={e => setImportGrade(Number(e.target.value) as 10 | 12)}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm"
+            >
+              <option value={10}>Khối 10</option>
+              <option value={12}>Khối 12</option>
+            </select>
+          </label>
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls" onChange={handleFileImport} className="hidden" id="csv-import" />
           <label htmlFor="csv-import"
             className={`cursor-pointer flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white font-medium rounded-xl hover:bg-emerald-700 transition-colors text-sm ${importing ? 'opacity-50 pointer-events-none' : ''}`}>
@@ -177,10 +204,23 @@ export default function QuestionsClient({ initialQuestions }: { initialQuestions
             className="flex items-center gap-1.5 px-3 py-2 border border-slate-200 text-slate-600 font-medium rounded-xl hover:bg-slate-50 transition-colors text-sm">
             ⬇ Tải mẫu CSV
           </a>
-          <button onClick={() => setShowForm(v => !v)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-blue-700 text-white font-medium rounded-xl hover:bg-blue-800 transition-colors text-sm">
-            {showForm ? '✕ Đóng' : '+ Thêm câu hỏi'}
-          </button>
+          {showForm ? (
+            <button onClick={() => setShowForm(false)}
+              className="flex items-center gap-1.5 px-4 py-2 border border-slate-200 text-slate-600 font-medium rounded-xl hover:bg-slate-50 transition-colors text-sm">
+              ✕ Đóng
+            </button>
+          ) : (
+            <>
+              <button onClick={() => openQuestionForm(10)}
+                className="flex items-center gap-1.5 px-4 py-2 bg-blue-700 text-white font-medium rounded-xl hover:bg-blue-800 transition-colors text-sm">
+                + Thêm câu hỏi khối 10
+              </button>
+              <button onClick={() => openQuestionForm(12)}
+                className="flex items-center gap-1.5 px-4 py-2 bg-indigo-700 text-white font-medium rounded-xl hover:bg-indigo-800 transition-colors text-sm">
+                + Thêm câu hỏi khối 12
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -193,14 +233,14 @@ export default function QuestionsClient({ initialQuestions }: { initialQuestions
         <code className="ml-1 bg-blue-100 px-1 rounded">option_a b c d</code>,
         <code className="ml-1 bg-blue-100 px-1 rounded">correct_answer</code> (A/B/C/D),
         <code className="ml-1 bg-blue-100 px-1 rounded">explanation</code>.
-        Hỗ trợ: <strong>.xlsx</strong>, <strong>.xls</strong>, <strong>.csv</strong>.
+        Hỗ trợ: <strong>.xlsx</strong>, <strong>.xls</strong>, <strong>.csv</strong>. Chọn khối nhập ở phía trên trước khi import.
         Nhấn <strong>Tải mẫu</strong> để xem file Excel mẫu.
       </div>
 
       {/* Add Form */}
       {showForm && (
         <div className="bg-white rounded-2xl border border-slate-200 p-6">
-          <h2 className="font-semibold text-slate-900 mb-4">Thêm câu hỏi mới</h2>
+          <h2 className="font-semibold text-slate-900 mb-4">Thêm câu hỏi mới · Khối {questionGrade}</h2>
           <form onSubmit={handleAdd} className="space-y-4">
             <div className="grid grid-cols-3 gap-4">
               <div>
@@ -274,6 +314,23 @@ export default function QuestionsClient({ initialQuestions }: { initialQuestions
         </div>
       )}
 
+      {/* Grade filter */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { value: 'all', label: `Tất cả khối (${questions.length})` },
+          { value: '10', label: `Khối 10 (${questions.filter(q => q.grade === 10).length})` },
+          { value: '12', label: `Khối 12 (${questions.filter(q => q.grade === 12).length})` },
+          { value: 'shared', label: `Dùng chung (${questions.filter(q => q.grade === null).length})` },
+        ].map(f => (
+          <button key={f.value} onClick={() => setFilterGrade(f.value as typeof filterGrade)}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+              filterGrade === f.value ? 'bg-indigo-100 text-indigo-700' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+
       {/* Filter */}
       <div className="flex gap-2">
         {[
@@ -297,6 +354,9 @@ export default function QuestionsClient({ initialQuestions }: { initialQuestions
             <div className="flex items-start justify-between gap-4">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-2 flex-wrap">
+                  <span className="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded">
+                    {q.grade === null ? 'Dùng chung' : `Khối ${q.grade}`}
+                  </span>
                   <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded">{q.subject === 'math' ? '📐 Toán' : '📝 Tiếng Anh'}</span>
                   <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded">{q.topic}</span>
                   <span className={`text-xs px-2 py-0.5 rounded ${

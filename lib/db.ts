@@ -44,6 +44,7 @@ export async function initDb() {
   await db`
     CREATE TABLE IF NOT EXISTS questions (
       id              SERIAL PRIMARY KEY,
+      grade           SMALLINT,
       subject         TEXT NOT NULL,
       topic           TEXT NOT NULL,
       difficulty      TEXT NOT NULL DEFAULT 'medium',
@@ -57,6 +58,7 @@ export async function initDb() {
       created_by      INTEGER NOT NULL DEFAULT 1
     )
   `
+  await db`ALTER TABLE questions ADD COLUMN IF NOT EXISTS grade SMALLINT`
   await db`
     CREATE TABLE IF NOT EXISTS quiz_attempts (
       id            SERIAL PRIMARY KEY,

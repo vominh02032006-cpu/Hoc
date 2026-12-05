@@ -21,10 +21,13 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  const { questions } = await req.json() as { questions: QuestionRow[] }
+  const { questions, grade } = await req.json() as { questions: QuestionRow[]; grade: number }
 
   if (!questions?.length) {
     return Response.json({ error: 'Không có dữ liệu.' }, { status: 400 })
+  }
+  if (grade !== 10 && grade !== 12) {
+    return Response.json({ error: 'Vui lòng chọn khối 10 hoặc khối 12 để nhập câu hỏi.' }, { status: 400 })
   }
 
   // Validate
@@ -75,8 +78,8 @@ export async function POST(req: NextRequest) {
 
   for (const q of valid) {
     await db`
-      INSERT INTO questions (subject, topic, difficulty, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, created_by)
-      VALUES (${q.subject}, ${q.topic}, ${q.difficulty}, ${q.question_text}, ${q.option_a}, ${q.option_b}, ${q.option_c}, ${q.option_d}, ${q.correct_answer}, ${q.explanation}, ${session.id})
+      INSERT INTO questions (grade, subject, topic, difficulty, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, created_by)
+      VALUES (${grade}, ${q.subject}, ${q.topic}, ${q.difficulty}, ${q.question_text}, ${q.option_a}, ${q.option_b}, ${q.option_c}, ${q.option_d}, ${q.correct_answer}, ${q.explanation}, ${session.id})
     `
   }
 

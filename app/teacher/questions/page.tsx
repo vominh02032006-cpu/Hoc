@@ -9,7 +9,7 @@ export default async function QuestionsPage() {
 
   await initDb()
   const db = sql()
-  const questions = await db`SELECT * FROM questions ORDER BY subject, topic` as Question[]
+  const questions = await db`SELECT * FROM questions ORDER BY grade NULLS LAST, subject, topic` as Question[]
 
   return <QuestionsClient initialQuestions={questions} />
 }

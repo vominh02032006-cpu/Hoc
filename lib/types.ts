@@ -13,6 +13,7 @@ export interface User {
 
 export interface Question {
   id: number
+  grade: 10 | 12 | null
   subject: 'math' | 'english'
   topic: string
   difficulty: 'easy' | 'medium' | 'hard'
